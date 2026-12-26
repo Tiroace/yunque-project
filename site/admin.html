@@ -185,6 +185,8 @@
           '<span>套餐：<b>' + esc(planName(o.plan)) + '</b></span>' +
           '<span>联系方式：<b>' + esc(o.contact) + '</b></span>' +
           '<span>渠道：' + (o.channel === 'alipay' ? '支付宝' : o.channel === 'wechat' ? '微信' : esc(o.channel || '')) + '</span>' +
+          (o.client_ip ? '<span>IP：' + esc(o.client_ip) + '</span>' : '') +
+          (o.device_id ? '<span>设备：' + esc(String(o.device_id).slice(0, 12)) + '…</span>' : '') +
           '<span>下单：' + esc(fmtTime(o.created_at)) + '</span>' +
           (o.claimed ? '<span style="color:#b45309;font-weight:600;">用户已点「我已付款」' + (o.claimed_paid_at ? ' ' + esc(fmtTime(o.claimed_paid_at)) : '') + '</span>' : '') +
           (o.paid_at ? '<span>确认收款：' + esc(fmtTime(o.paid_at)) + '</span>' : '') +

@@ -200,7 +200,7 @@
     <div class="wrap">
       <span class="tag"><span class="dot"></span> 云雀官方自助下单</span>
       <h1>选套餐，付款后<span class="grad-text">自动发卡密</span></h1>
-      <p>试用卡免费领（每 IP、每个联系方式各限 2 张）；付费套餐按提示扫码付款，客服确认到账后本页自动显示卡密，凭卡密在「云雀·获客工作台」里开通使用。</p>
+      <p>试用卡免费领（每个 IP、每台设备、每个联系方式各限 1 张，发卡后自动封 IP 与设备）；付费套餐按提示扫码付款，客服确认到账后本页自动显示卡密，凭卡密在「云雀·获客工作台」里开通使用。</p>
       <div class="mini-line" id="heroStock">库存读取中…</div>
     </div>
   </section>
@@ -213,7 +213,7 @@
           <h3>试用卡 · 1 小时</h3>
           <p class="p-sub">先跑一遍完整流程，再决定买哪个</p>
           <div class="price">¥0<small>免费</small></div>
-          <p class="old">每 IP / 每个联系方式限领 2 张</p>
+          <p class="old">每个 IP / 每台设备限领 1 张</p>
           <ul>
             <li>1 小时全功能体验</li>
             <li>领到卡密立刻可用</li>
@@ -269,7 +269,7 @@
       <div class="help-grid">
         <div class="help">
           <h4>试用卡怎么领？</h4>
-          <p>点「免费领取试用卡」，填微信或手机号，系统立刻发一张 1 小时卡密。同一个 IP、同一个联系方式各限 2 张；领满后可以下单 7 天卡或月卡。</p>
+          <p>点「免费领取试用卡」，填微信或手机号，系统立刻发一张 1 小时卡密。同一个 IP、同一台设备、同一个联系方式各限 1 张，领过即封 IP 与设备；需要继续用可以下单 7 天卡或月卡。</p>
         </div>
         <div class="help">
           <h4>付款后多久到卡密？</h4>
@@ -369,6 +369,31 @@
       return r ? r.data : null;
     });
   }
+  /* 设备标识：localStorage + cookie 双写；领过试用卡的设备会被后台永久拉黑 */
+  function readCookie(name) {
+    var m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  function getDeviceId() {
+    var KEY = 'yq_device';
+    var id = '';
+    try { id = localStorage.getItem(KEY) || ''; } catch (e) {}
+    if (!id) id = readCookie(KEY);
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
+      var rnd = '';
+      try {
+        var arr = new Uint8Array(12);
+        (window.crypto || window.msCrypto).getRandomValues(arr);
+        for (var i = 0; i < arr.length; i++) rnd += ('0' + arr[i].toString(16)).slice(-2);
+      } catch (e) {
+        rnd = (String(Date.now()) + Math.random().toString(36).slice(2, 12)).replace(/[^a-z0-9]/gi, '');
+      }
+      id = 'd' + rnd.slice(0, 23);
+    }
+    try { localStorage.setItem(KEY, id); } catch (e) {}
+    try { document.cookie = KEY + '=' + encodeURIComponent(id) + '; max-age=63072000; path=/; SameSite=Lax'; } catch (e) {}
+    return id;
+  }
   function copyText(text, btn, restore) {
     function done() {
       if (!btn) return;
@@ -435,7 +460,7 @@
       var s7 = $id('stock7'), s30 = $id('stock30'), th = $id('trialHint'), hero = $id('heroStock');
       if (s7) s7.textContent = d.p7 > 0 ? ('当前库存 ' + d.p7 + ' 张') : '暂时缺货，可联系客服';
       if (s30) s30.textContent = d.p30 > 0 ? ('当前库存 ' + d.p30 + ' 张') : '暂时缺货，可联系客服';
-      if (th) th.textContent = d.trial > 0 ? ('剩余试用卡 ' + d.trial + ' 张 · 每 IP 限 2 张') : '试用卡已领完，可联系客服';
+      if (th) th.textContent = d.trial > 0 ? ('剩余试用卡 ' + d.trial + ' 张 · 每 IP / 设备限 1 张') : '试用卡已领完，可联系客服';
       if (hero) hero.textContent = '实时库存：试用卡 ' + d.trial + ' 张 · 7 天卡 ' + d.p7 + ' 张 · 月卡 ' + d.p30 + ' 张';
     }).catch(function () {});
   }
@@ -569,7 +594,7 @@
     orderPanel.classList.add('show');
     orderCard.innerHTML =
       '<h3>免费领取试用卡（1 小时）</h3>' +
-      '<p style="font-size:13.5px;color:var(--muted);margin:0 0 14px;">填一下你的微信或手机号，系统立即发一张 1 小时试用卡密。每个 IP、每个联系方式限领 2 张。</p>' +
+      '<p style="font-size:13.5px;color:var(--muted);margin:0 0 14px;">填一下你的微信或手机号，系统立即发一张 1 小时试用卡密。每个 IP、每台设备、每个联系方式各限 1 张，发过即封。</p>' +
       '<div class="inline-form"><input id="trialContact" type="text" maxlength="60" placeholder="微信或手机号" autocomplete="tel"><button class="btn btn-primary" type="button" id="trialGo">立即领取</button></div>' +
       '<div class="form-msg" id="trialMsg" role="status"></div>';
     orderPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -580,11 +605,13 @@
       function show(kind, text) { m.className = 'form-msg ' + kind; m.textContent = text; }
       if (contact.length < 2) { show('err', '先填微信或手机号，卡密要绑定联系方式发给你。'); input.focus(); return; }
       go.disabled = true; go.textContent = '发放中…';
-      rpc('claim_trial', { p_contact: contact }).then(function (d) {
+      rpc('claim_trial', { p_contact: contact, p_device: getDeviceId() }).then(function (d) {
         if (!d || !d.ok) {
           var err = d && d.error;
-          if (err === 'TRIAL_LIMIT_IP') show('err', '你这个网络（IP）已经领满 2 张试用卡了，继续用可以下单 7 天卡或月卡。');
-          else if (err === 'TRIAL_LIMIT_CONTACT') show('err', '这个微信/手机号已经领满 2 张试用卡了，可以下单付费套餐或联系客服。');
+          if (err === 'TRIAL_BLOCKED_IP') show('err', '你这个网络（IP）已经领过试用卡了，已封禁，不再重复发放。需要继续用可下单 7 天卡 / 月卡，或联系客服。');
+          else if (err === 'TRIAL_BLOCKED_DEVICE') show('err', '这台设备已经领过试用卡了，已封禁，不再重复发放。需要继续用可下单 7 天卡 / 月卡，或联系客服。');
+          else if (err === 'TRIAL_LIMIT_CONTACT') show('err', '这个微信/手机号已经领过试用卡了，可以下单付费套餐或联系客服。');
+          else if (err === 'TRIAL_LIMIT_IP') show('err', '你这个网络（IP）已经领过试用卡了，不再重复发放。');
           else if (err === 'OUT_OF_STOCK') show('err', '试用卡暂时发完了，请联系客服领取。');
           else if (err === 'INVALID_CONTACT') show('err', '联系方式格式不对，检查一下再提交。');
           else show('err', '领取没成功，请稍后再试，或点「联系客服」找客服。');
