@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>可视搭建器 · 拖拽做页面</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f1f5f9; color: #0f172a; display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+  }
+  /* 顶栏 */
+  .topbar {
+    height: 56px; flex: none; background: #fff; border-bottom: 1px solid #e2e8f0;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .brand .logo {
+    width: 26px; height: 26px; border-radius: 7px; background: linear-gradient(135deg, #2563eb, #7c3aed);
+    color: #fff; display: grid; place-items: center; font-size: 14px;
+  }
+  .brand .sub { font-size: 12px; font-weight: 400; color: #94a3b8; margin-left: 4px; }
+  .actions { display: flex; gap: 8px; }
+  .btn {
+    appearance: none; border: 1px solid #d6dee8; background: #fff; color: #334155; cursor: pointer;
+    font-family: inherit; font-size: 13px; padding: 7px 14px; border-radius: 8px; transition: .15s; white-space: nowrap;
+  }
+  .btn:hover { border-color: #94a3b8; }
+  .btn.ghost { background: #fff; }
+  .btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: #1d4ed8; }
+  /* 三栏 */
+  .layout { flex: 1; display: flex; min-height: 0; }
+  .palette { width: 196px; flex: none; background: #fff; border-right: 1px solid #e2e8f0; overflow: auto; padding: 14px; }
+  .palette h3, .insp-title { font-size: 12px; color: #64748b; font-weight: 600; letter-spacing: .04em; margin: 0 0 10px; }
+  .pitem {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px;
+    margin-bottom: 8px; cursor: grab; background: #f8fafc; font-size: 13px; user-select: none; transition: .12s;
+  }
+  .pitem:hover { border-color: #2563eb; background: #eff6ff; }
+  .pitem:active { cursor: grabbing; }
+  .pitem .ico {
+    width: 22px; height: 22px; flex: none; display: grid; place-items: center; background: #e2e8f0;
+    border-radius: 6px; font-weight: 700; font-size: 12px; color: #334155;
+  }
+  .tip { font-size: 12px; color: #94a3b8; line-height: 1.7; margin: 12px 0 0; }
+  /* 画布区 */
+  .stage {
+    flex: 1; min-width: 0; overflow: auto; padding: 28px;
+    background-color: #eef2f7; background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 18px 18px;
+  }
+  .frame {
+    width: 100%; max-width: 760px; margin: 0 auto; background: #fff; border-radius: 14px;
+    box-shadow: 0 10px 40px rgba(15, 23, 42, .10); min-height: 62vh;
+    display: flex; flex-direction: column; gap: 16px; padding: 40px; transition: outline-color .12s;
+    outline: 2px solid transparent; outline-offset: 6px;
+  }
+  .frame.drag-over { outline-color: #2563eb; outline-style: dashed; }
+  .drop-empty {
+    flex: 1; display: grid; place-items: center; color: #94a3b8; font-size: 14px;
+    border: 2px dashed #e2e8f0; border-radius: 10px; min-height: 260px; text-align: center; padding: 20px;
+  }
+  .node { position: relative; outline: 2px solid transparent; outline-offset: 5px; border-radius: 8px; cursor: default; }
+  .node:hover { outline-color: #cbd5e1; outline-style: dashed; }
+  .node.selected { outline-color: #2563eb; outline-style: solid; }
+  .node-tools {
+    position: absolute; top: -30px; right: 0; display: none; gap: 2px; background: #0f172a; padding: 3px; border-radius: 6px; z-index: 5;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, .25);
+  }
+  .node.selected .node-tools { display: flex; }
+  .node-tools button {
+    border: 0; background: transparent; color: #fff; width: 24px; height: 22px; border-radius: 4px; cursor: pointer; font-size: 12px;
+    line-height: 1; display: grid; place-items: center; font-family: inherit; padding: 0;
+  }
+  .node-tools button:hover { background: #334155; }
+  /* 右侧属性面板 */
+  .inspector { width: 264px; flex: none; background: #fff; border-left: 1px solid #e2e8f0; overflow: auto; padding: 16px; }
+  .insp-title { font-size: 13px; font-weight: 700; color: #0f172a; letter-spacing: 0; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid #eef2f7; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; color: #64748b; margin-bottom: 5px; }
+  .field input[type=text], .field input[type=number], .field select, .field textarea {
+    width: 100%; padding: 7px 9px; border: 1px solid #d6dee8; border-radius: 7px; font-size: 13px;
+    font-family: inherit; background: #fff; color: #0f172a; outline: none;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+  .field textarea { resize: vertical; min-height: 64px; line-height: 1.6; }
+  .field input[type=color] { width: 100%; height: 32px; padding: 2px; border: 1px solid #d6dee8; border-radius: 7px; background: #fff; cursor: pointer; }
+  .seg { display: flex; border: 1px solid #d6dee8; border-radius: 7px; overflow: hidden; }
+  .seg button { flex: 1; border: 0; background: #fff; padding: 7px 0; font-size: 12px; cursor: pointer; color: #475569; font-family: inherit; }
+  .seg button + button { border-left: 1px solid #e8edf3; }
+  .seg button.on { background: #2563eb; color: #fff; }
+  .empty-hint { font-size: 12px; color: #94a3b8; line-height: 1.8; margin-top: 14px; }
+  @media (max-width: 860px) {
+    .palette { width: 132px; } .inspector { width: 208px; } .brand .sub { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">◈</span> 可视搭建器 <span class="sub">拖拽组件 · 右侧改样式 · 一键导出单文件</span></div>
+  <div class="actions">
+    <button id="btnSample" class="btn ghost">恢复示例</button>
+    <button id="btnClear" class="btn ghost">清空</button>
+    <button id="btnPreview" class="btn ghost">预览</button>
+    <button id="btnExport" class="btn primary">导出 HTML</button>
+  </div>
+</header>
+<main class="layout">
+  <aside class="palette">
+    <h3>组件库</h3>
+    <div id="paletteList"></div>
+    <p class="tip">把组件拖到中间画布，或直接点击添加。选中组件后可在右侧改文字、颜色、间距。</p>
+  </aside>
+  <section class="stage" id="stage">
+    <div class="frame" id="canvas"></div>
+  </section>
+  <aside class="inspector" id="inspector"></aside>
+</main>
+<script>
+(function () {
+  'use strict';
+  const $ = (sel, el) => (el || document).querySelector(sel);
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const esc = (s) => String(s === undefined || s === null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  const GRAD = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='630'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%233b82f6'/%3E%3Cstop offset='0.55' stop-color='%236366f1'/%3E%3Cstop offset='1' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='1200' height='630' fill='url(%23g)'/%3E%3Ccircle cx='980' cy='150' r='110' fill='%23ffffff' opacity='0.14'/%3E%3Ccircle cx='220' cy='520' r='160' fill='%23ffffff' opacity='0.10'/%3E%3C/svg%3E";
+
+  const ALIGN_FIELD = { key: 'align', label: '对齐方式', type: 'align' };
+  const COLOR = (key, label) => ({ key, label, type: 'color' });
+  const NUM = (key, label, min, max, step) => ({ key, label, type: 'number', min, max, step: step || 1 });
+  const TEXT = (key, label) => ({ key, label, type: 'text' });
+
+  const SCHEMAS = {
+    heading: {
+      name: '标题', icon: 'H',
+      defaults: { text: '这里是标题', level: 1, fontSize: 34, align: 'left', color: '#0f172a' },
+      fields: [
+        TEXT('text', '标题文字'),
+        { key: 'level', label: '语义级别', type: 'select', options: [['1', '一级 H1'], ['2', '二级 H2'], ['3', '三级 H3']] },
+        NUM('fontSize', '字号 (px)', 14, 72),
+        ALIGN_FIELD,
+        COLOR('color', '文字颜色')
+      ]
+    },
+    paragraph: {
+      name: '段落', icon: '¶',
+      defaults: { text: '在右侧修改这段文字，可以换行、调字号和颜色。', fontSize: 16, lineHeight: 1.8, align: 'left', color: '#475569' },
+      fields: [
+        { key: 'text', label: '段落文字', type: 'textarea' },
+        NUM('fontSize', '字号 (px)', 12, 40),
+        NUM('lineHeight', '行高', 1, 3, 0.1),
+        ALIGN_FIELD,
+        COLOR('color', '文字颜色')
+      ]
+    },
+    button: {
+      name: '按钮', icon: '▭',
+      defaults: { text: '按钮文字', href: 'https://', align: 'left', bg: '#2563eb', color: '#ffffff', fontSize: 15, radius: 10, px: 22, py: 12 },
+      fields: [
+        TEXT('text', '按钮文字'),
+        TEXT('href', '跳转链接'),
+        ALIGN_FIELD,
+        COLOR('bg', '背景颜色'),
+        COLOR('color', '文字颜色'),
+        NUM('fontSize', '字号 (px)', 12, 28),
+        NUM('radius', '圆角 (px)', 0, 40),
+        NUM('px', '左右内边距 (px)', 6, 60),
+        NUM('py', '上下内边距 (px)', 4, 30)
+      ]
+    },
+    image: {
+      name: '图片', icon: '▣',
+      defaults: { src: GRAD, alt: '示例图片', width: 100, radius: 14, align: 'left' },
+      fields: [
+        TEXT('src', '图片地址 (URL)'),
+        TEXT('alt', '替代文字'),
+        NUM('width', '宽度 (%)', 10, 100),
+        NUM('radius', '圆角 (px)', 0, 40),
+        ALIGN_FIELD
+      ]
+    },
+    card: {
+      name: '卡片', icon: '▤',
+      defaults: { title: '卡片标题', text: '卡片说明文字，适合放一小段解释或要点。', bg: '#f8fafc', radius: 14, pad: 22, titleSize: 18, titleColor: '#0f172a', textSize: 14, color: '#475569' },
+      fields: [
+        TEXT('title', '卡片标题'),
+        { key: 'text', label: '卡片正文', type: 'textarea' },
+        COLOR('bg', '卡片背景'),
+        COLOR('titleColor', '标题颜色'),
+        COLOR('color', '正文颜色'),
+        NUM('titleSize', '标题字号 (px)', 12, 32),
+        NUM('textSize', '正文字号 (px)', 11, 24),
+        NUM('radius', '圆角 (px)', 0, 32),
+        NUM('pad', '内边距 (px)', 8, 48)
+      ]
+    },
+    input: {
+      name: '输入框', icon: '□',
+      defaults: { label: '邮箱地址', placeholder: 'you@example.com', inputType: 'email', radius: 10, labelColor: '#0f172a' },
+      fields: [
+        TEXT('label', '字段名称'),
+        TEXT('placeholder', '占位提示文字'),
+        { key: 'inputType', label: '输入类型', type: 'select', options: [['text', '普通文本'], ['email', '邮箱'], ['tel', '电话'], ['number', '数字']] },
+        COLOR('labelColor', '标签颜色'),
+        NUM('radius', '圆角 (px)', 0, 24)
+      ]
+    },
+    divider: {
+      name: '分割线', icon: '—',
+      defaults: { color: '#e2e8f0', thickness: 1 },
+      fields: [COLOR('color', '线条颜色'), NUM('thickness', '粗细 (px)', 1, 16)]
+    },
+    spacer: {
+      name: '留白', icon: '↕',
+      defaults: { height: 24 },
+      fields: [NUM('height', '高度 (px)', 0, 200)]
+    }
+  };
+  const ORDER = ['heading', 'paragraph', 'button', 'image', 'card', 'input', 'divider', 'spacer'];
+
+  const PAGE_FIELDS = [
+    { key: 'bg', label: '页面背景色', type: 'color' },
+    { key: 'maxWidth', label: '内容最大宽度 (px)', type: 'number', min: 480, max: 1200, step: 10 },
+    { key: 'padding', label: '页边距 (px)', type: 'number', min: 0, max: 96, step: 2 },
+    { key: 'gap', label: '组件间距 (px)', type: 'number', min: 0, max: 64, step: 2 }
+  ];
+
+  function mkNode(type, props) {
+    return { id: uid(), type: type, props: Object.assign(JSON.parse(JSON.stringify(SCHEMAS[type].defaults)), props || {}) };
+  }
+
+  function sampleDesign() {
+    return {
+      page: { bg: '#ffffff', maxWidth: 760, padding: 44, gap: 18 },
+      nodes: [
+        mkNode('heading', { text: '做一个能上线的页面', fontSize: 36 }),
+        mkNode('paragraph', { text: '左侧拖入组件，点选后在右侧改样式；改完点右上角「导出 HTML」，就得到一个单文件网页，双击就能打开。' }),
+        mkNode('button', { text: '立即体验', href: 'https://www.workbuddy.cn' }),
+        mkNode('card', { title: '为什么是单文件', text: '不依赖服务器、不依赖网络，拷到 U 盘也能用 —— 这就是「便携」。' }),
+        mkNode('image', {}),
+        mkNode('spacer', { height: 8 }),
+        mkNode('input', {})
+      ],
+      selected: null
+    };
+  }
+
+  let state = { page: { bg: '#ffffff', maxWidth: 760, padding: 40, gap: 16 }, nodes: [], selected: null };
+  const STORE_KEY = 'wb-visual-builder-v1';
+
+  function save() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ page: state.page, nodes: state.nodes }));
+    } catch (e) { /* 忽略存储失败 */ }
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (!raw) return false;
+      const d = JSON.parse(raw);
+      if (!d || !Array.isArray(d.nodes) || !d.page) return false;
+      const nodes = d.nodes.filter(n => n && SCHEMAS[n.type]).map(n => ({ id: n.id || uid(), type: n.type, props: Object.assign({}, SCHEMAS[n.type].defaults, n.props) }));
+      state = { page: Object.assign({ bg: '#ffffff', maxWidth: 760, padding: 40, gap: 16 }, d.page), nodes: nodes, selected: null };
+      return nodes.length > 0;
+    } catch (e) { return false; }
+  }
+
+  function getNode(id) { return state.nodes.find(n => n.id === id); }
+
+  /* ---------- 渲染组件到 HTML ---------- */
+  function renderNode(n) {
+    const p = n.props;
+    switch (n.type) {
+      case 'heading':
+        return '<h' + p.level + ' style="margin:0;font-size:' + p.fontSize + 'px;font-weight:700;line-height:1.3;text-align:' + p.align + ';color:' + p.color + '">' + esc(p.text) + '</h' + p.level + '>';
+      case 'paragraph':
+        return '<p style="margin:0;font-size:' + p.fontSize + 'px;line-height:' + p.lineHeight + ';text-align:' + p.align + ';color:' + p.color + ';white-space:pre-wrap">' + esc(p.text) + '</p>';
+      case 'button':
+        return '<div style="text-align:' + p.align + '"><a href="' + esc(p.href || '#') + '" target="_blank" rel="noopener" style="display:inline-block;text-decoration:none;background:' + p.bg + ';color:' + p.color + ';font-size:' + p.fontSize + 'px;font-weight:600;line-height:1.2;padding:' + p.py + 'px ' + p.px + 'px;border-radius:' + p.radius + 'px">' + esc(p.text) + '</a></div>';
+      case 'image': {
+        const ml = (p.align === 'center' || p.align === 'right') ? 'auto' : '0';
+        const mr = (p.align === 'center') ? 'auto' : '0';
+        return '<img src="' + esc(p.src) + '" alt="' + esc(p.alt || '') + '" style="display:block;width:' + p.width + '%;max-width:100%;height:auto;border-radius:' + p.radius + 'px;margin:0 ' + mr + ' 0 ' + ml + '">';
+      }
+      case 'card':
+        return '<div style="background:' + p.bg + ';border-radius:' + p.radius + 'px;padding:' + p.pad + 'px;box-shadow:0 8px 28px rgba(15,23,42,.08)">' +
+          '<h3 style="margin:0 0 8px;font-size:' + p.titleSize + 'px;line-height:1.4;color:' + p.titleColor + '">' + esc(p.title) + '</h3>' +
+          '<p style="margin:0;font-size:' + p.textSize + 'px;line-height:1.75;color:' + p.color + ';white-space:pre-wrap">' + esc(p.text) + '</p></div>';
+      case 'input':
+        return '<div><label style="display:block;margin-bottom:6px;font-size:14px;font-weight:600;color:' + p.labelColor + '">' + esc(p.label) + '</label>' +
+          '<input type="' + p.inputType + '" placeholder="' + esc(p.placeholder) + '" style="width:100%;box-sizing:border-box;padding:11px 13px;border:1px solid #cbd5e1;border-radius:' + p.radius + 'px;font-size:15px;font-family:inherit;background:#fff;color:#0f172a"></div>';
+      case 'divider':
+        return '<hr style="border:none;border-top:' + p.thickness + 'px solid ' + p.color + ';margin:0">';
+      case 'spacer':
+        return '<div style="height:' + p.height + 'px"></div>';
+      default:
+        return '';
+    }
+  }
+
+  /* ---------- 画布渲染 ---------- */
+  function renderCanvas() {
+    const c = $('#canvas');
+    c.style.background = state.page.bg;
+    c.style.maxWidth = state.page.maxWidth + 'px';
+    c.style.padding = state.page.padding + 'px';
+    c.style.gap = state.page.gap + 'px';
+    if (!state.nodes.length) {
+      c.innerHTML = '<div class="drop-empty">画布是空的<br>把左侧组件拖到这里，或者点击左侧组件添加</div>';
+      return;
+    }
+    c.innerHTML = state.nodes.map(n =>
+      '<div class="node' + (n.id === state.selected ? ' selected' : '') + '" data-id="' + n.id + '">' +
+        '<div class="node-tools">' +
+          '<button data-act="up" title="上移">↑</button>' +
+          '<button data-act="down" title="下移">↓</button>' +
+          '<button data-act="dup" title="复制">⧉</button>' +
+          '<button data-act="del" title="删除">✕</button>' +
+        '</div>' +
+        renderNode(n) +
+      '</div>'
+    ).join('');
+  }
+
+  /* ---------- 右侧属性面板 ---------- */
+  function fieldHtml(f, obj) {
+    const v = obj[f.key];
+    if (f.type === 'textarea') {
+      return '<div class="field"><label>' + f.label + '</label><textarea data-key="' + f.key + '">' + esc(v) + '</textarea></div>';
+    }
+    if (f.type === 'number') {
+      return '<div class="field"><label>' + f.label + '</label><input type="number" data-key="' + f.key + '" value="' + v + '"' +
+        (f.min !== undefined ? ' min="' + f.min + '"' : '') + (f.max !== undefined ? ' max="' + f.max + '"' : '') + ' step="' + (f.step || 1) + '"></div>';
+    }
+    if (f.type === 'color') {
+      return '<div class="field"><label>' + f.label + '</label><input type="color" data-key="' + f.key + '" value="' + v + '"></div>';
+    }
+    if (f.type === 'select') {
+      return '<div class="field"><label>' + f.label + '</label><select data-key="' + f.key + '">' +
+        f.options.map(o => '<option value="' + o[0] + '"' + (String(v) === String(o[0]) ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
+        '</select></div>';
+    }
+    if (f.type === 'align') {
+      const opts = [['left', '左对齐'], ['center', '居中'], ['right', '右对齐']];
+      return '<div class="field"><label>' + f.label + '</label><div class="seg">' +
+        opts.map(o => '<button type="button" data-align="' + o[0] + '" class="' + (v === o[0] ? 'on' : '') + '">' + o[1] + '</button>').join('') +
+        '</div></div>';
+    }
+    return '<div class="field"><label>' + f.label + '</label><input type="text" data-key="' + f.key + '" value="' + esc(v) + '"></div>';
+  }
+
+  function renderInspector() {
+    const box = $('#inspector');
+    if (!state.selected) {
+      box.innerHTML = '<div class="insp-title">页面设置</div>' + PAGE_FIELDS.map(f => fieldHtml(f, state.page)).join('') +
+        '<p class="empty-hint">点击画布里的组件，就能在右侧单独调整它的文字、颜色和间距。</p>';
+      return;
+    }
+    const n = getNode(state.selected);
+    if (!n) { state.selected = null; renderInspector(); return; }
+    const s = SCHEMAS[n.type];
+    box.innerHTML = '<div class="insp-title">' + s.name + '</div>' + s.fields.map(f => fieldHtml(f, n.props)).join('');
+  }
+
+  function select(id) {
+    state.selected = id;
+    renderCanvas();
+    renderInspector();
+  }
+
+  /* ---------- 结构操作 ---------- */
+  function addNode(type, at) {
+    if (!SCHEMAS[type]) return;
+    const n = mkNode(type);
+    if (at === undefined || at === null || at > state.nodes.length) state.nodes.push(n); else state.nodes.splice(at, 0, n);
+    state.selected = n.id;
+    renderCanvas(); renderInspector(); save();
+  }
+
+  function act(kind, id) {
+    const i = state.nodes.findIndex(n => n.id === id);
+    if (i < 0) return;
+    if (kind === 'up' && i > 0) { const t = state.nodes[i - 1]; state.nodes[i - 1] = state.nodes[i]; state.nodes[i] = t; }
+    if (kind === 'down' && i < state.nodes.length - 1) { const t = state.nodes[i + 1]; state.nodes[i + 1] = state.nodes[i]; state.nodes[i] = t; }
+    if (kind === 'dup') { const copy = mkNode(state.nodes[i].type, state.nodes[i].props); state.nodes.splice(i + 1, 0, copy); state.selected = copy.id; }
+    if (kind === 'del') { state.nodes.splice(i, 1); if (state.selected === id) state.selected = null; }
+    renderCanvas(); renderInspector(); save();
+  }
+
+  /* ---------- 组件库 ---------- */
+  $('#paletteList').innerHTML = ORDER.map(t =>
+    '<div class="pitem" draggable="true" data-type="' + t + '"><span class="ico">' + SCHEMAS[t].icon + '</span>' + SCHEMAS[t].name + '</div>'
+  ).join('');
+
+  $('#paletteList').addEventListener('click', e => {
+    const item = e.target.closest('.pitem');
+    if (item) addNode(item.dataset.type);
+  });
+  $('#paletteList').addEventListener('dragstart', e => {
+    const item = e.target.closest('.pitem');
+    if (!item) return;
+    e.dataTransfer.setData('text/plain', 'new:' + item.dataset.type);
+    e.dataTransfer.effectAllowed = 'copy';
+  });
+
+  /* ---------- 画布交互 ---------- */
+  const canvas = $('#canvas');
+  canvas.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-act]');
+    if (btn) {
+      const wrap = btn.closest('.node');
+      if (wrap) act(btn.dataset.act, wrap.dataset.id);
+      return;
+    }
+    const wrap = e.target.closest('.node');
+    select(wrap ? wrap.dataset.id : null);
+  });
+
+  canvas.addEventListener('dragover', e => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    canvas.classList.add('drag-over');
+  });
+  canvas.addEventListener('dragleave', e => {
+    if (!canvas.contains(e.relatedTarget)) canvas.classList.remove('drag-over');
+  });
+  canvas.addEventListener('drop', e => {
+    e.preventDefault();
+    canvas.classList.remove('drag-over');
+    const d = e.dataTransfer.getData('text/plain') || '';
+    if (d.indexOf('new:') === 0) addNode(d.slice(4));
+  });
+
+  $('#stage').addEventListener('click', e => {
+    if (e.target === $('#stage')) select(null);
+  });
+
+  /* ---------- 属性面板交互 ---------- */
+  const inspector = $('#inspector');
+  inspector.addEventListener('input', e => {
+    const el = e.target;
+    const key = el.dataset.key;
+    if (!key) return;
+    let v = el.value;
+    if (el.type === 'number') v = parseFloat(v);
+    if (el.type === 'number' && isNaN(v)) v = 0;
+    if (state.selected) {
+      const n = getNode(state.selected);
+      if (n) n.props[key] = v;
+    } else {
+      state.page[key] = v;
+    }
+    renderCanvas(); save();
+  });
+  inspector.addEventListener('change', e => {
+    const el = e.target;
+    const key = el.dataset.key;
+    if (el.tagName === 'SELECT' && key) {
+      if (state.selected) {
+        const n = getNode(state.selected);
+        if (n) n.props[key] = el.value;
+      } else {
+        state.page[key] = el.value;
+      }
+      renderCanvas(); save();
+    }
+  });
+  inspector.addEventListener('click', e => {
+    const b = e.target.closest('button[data-align]');
+    if (!b) return;
+    const n = state.selected ? getNode(state.selected) : null;
+    if (!n) return;
+    n.props.align = b.dataset.align;
+    renderCanvas(); renderInspector(); save();
+  });
+
+  /* ---------- 导出 / 预览 ---------- */
+  function buildHTML() {
+    const p = state.page;
+    const inner = state.nodes.map(n => '    ' + renderNode(n)).join('\n');
+    return '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n<title>我的页面</title>\n<style>\n' +
+      '  html,body{margin:0;padding:0}\n' +
+      '  body{background:' + p.bg + ';font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;color:#0f172a}\n' +
+      '  .wb-page{max-width:' + p.maxWidth + 'px;margin:0 auto;padding:' + p.padding + 'px;display:flex;flex-direction:column;gap:' + p.gap + 'px;box-sizing:border-box}\n' +
+      '</style>\n</head>\n<body>\n  <main class="wb-page">\n' + inner + '\n  </main>\n</body>\n</html>\n';
+  }
+
+  $('#btnExport').addEventListener('click', () => {
+    if (!state.nodes.length) { alert('页面还是空的，先从左侧拖几个组件进来。'); return; }
+    const blob = new Blob([buildHTML()], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'index.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  });
+
+  $('#btnPreview').addEventListener('click', () => {
+    if (!state.nodes.length) { alert('页面还是空的，先从左侧拖几个组件进来。'); return; }
+    const blob = new Blob([buildHTML()], { type: 'text/html;charset=utf-8' });
+    window.open(URL.createObjectURL(blob), '_blank');
+  });
+
+  $('#btnClear').addEventListener('click', () => {
+    if (!state.nodes.length) return;
+    if (!confirm('确定清空画布上的所有组件吗？（页面设置会保留）')) return;
+    state.nodes = [];
+    state.selected = null;
+    renderCanvas(); renderInspector(); save();
+  });
+
+  $('#btnSample').addEventListener('click', () => {
+    if (state.nodes.length && !confirm('用示例页面替换当前内容？')) return;
+    state = sampleDesign();
+    renderCanvas(); renderInspector(); save();
+  });
+
+  /* ---------- 启动 ---------- */
+  if (!load()) state = sampleDesign();
+  renderCanvas();
+  renderInspector();
+})();
+</script>
+</body>
+</html>
