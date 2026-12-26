@@ -611,6 +611,7 @@
           if (err === 'TRIAL_BLOCKED_IP') show('err', '你这个网络（IP）已经领过试用卡了，已封禁，不再重复发放。需要继续用可下单 7 天卡 / 月卡，或联系客服。');
           else if (err === 'TRIAL_BLOCKED_DEVICE') show('err', '这台设备已经领过试用卡了，已封禁，不再重复发放。需要继续用可下单 7 天卡 / 月卡，或联系客服。');
           else if (err === 'TRIAL_LIMIT_CONTACT') show('err', '这个微信/手机号已经领过试用卡了，可以下单付费套餐或联系客服。');
+          else if (err === 'ALREADY_CLAIMED') show('err', '已经领过试用卡了：每个 IP / 每台设备 / 每个联系方式只能领 1 张。');
           else if (err === 'TRIAL_LIMIT_IP') show('err', '你这个网络（IP）已经领过试用卡了，不再重复发放。');
           else if (err === 'OUT_OF_STOCK') show('err', '试用卡暂时发完了，请联系客服领取。');
           else if (err === 'INVALID_CONTACT') show('err', '联系方式格式不对，检查一下再提交。');
